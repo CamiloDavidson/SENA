@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor de Voz a Texto</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 700px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 50px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-start:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-stop {
+            background: #e74c3c;
+            color: white;
+            display: none;
+        }
+
+        .btn-stop:hover {
+            background: #c0392b;
+            transform: translateY(-2px);
+        }
+
+        .btn-clear {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background: #7f8c8d;
+        }
+
+        .btn-copy {
+            background: #27ae60;
+            color: white;
+        }
+
+        .btn-copy:hover {
+            background: #229954;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status.listening {
+            background: #d5f4e6;
+            color: #27ae60;
+        }
+
+        .status.error {
+            background: #fadbd8;
+            color: #e74c3c;
+        }
+
+        .status.info {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .pulse {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #27ae60;
+            border-radius: 50%;
+            margin-right: 10px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+        }
+
+        .output {
+            background: #f8f9fa;
+            border: 2px solid #e9ecef;
+            border-radius: 15px;
+            padding: 20px;
+            min-height: 200px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-size: 1.1em;
+            line-height: 1.6;
+            color: #333;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .output:empty::before {
+            content: "El texto transcrito aparecerá aquí...";
+            color: #adb5bd;
+            font-style: italic;
+        }
+
+        .language-selector {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .language-selector label {
+            margin-right: 10px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .language-selector select {
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: 2px solid #e9ecef;
+            font-size: 1em;
+            cursor: pointer;
+            background: white;
+        }
+
+        .info {
+            text-align: center;
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 10px;
+            font-size: 0.9em;
+            color: #1976d2;
+        }
+
+        .debug {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            font-size: 0.85em;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Conversor de Voz a Texto</h1>
+        <p class="subtitle">Habla y tu voz se convertirá en texto automáticamente</p>
+
+        <div class="language-selector">
+            <label for="language">Idioma:</label>
+            <select id="language">
+                <option value="es-ES">Español</option>
+                <option value="en-US">English</option>
+                <option value="fr-FR">Français</option>
+                <option value="de-DE">Deutsch</option>
+                <option value="it-IT">Italiano</option>
+                <option value="pt-BR">Português</option>
+            </select>
+        </div>
+
+        <div class="status info" id="status">Cargando...</div>
+
+        <div class="controls">
+            <button class="btn-start" id="startBtn" disabled>
+                <span>▶</span> Iniciar Grabación
+            </button>
+            <button class="btn-stop" id="stopBtn">
+                <span>⏹</span> Detener
+            </button>
+            <button class="btn-clear" id="clearBtn">
+                <span>🗑️</span> Limpiar
+            </button>
+            <button class="btn-copy" id="copyBtn">
+                <span>📋</span> Copiar Texto
+            </button>
+        </div>
+
+        <div class="output" id="output"></div>
+
+        <div class="debug" id="debug"></div>
+
+        <div class="info">
+            💡 Tip: Asegúrate de permitir el acceso al micrófono cuando el navegador lo solicite
+        </div>
+    </div>
+
+    <script>
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const copyBtn = document.getElementById('copyBtn');
+        const output = document.getElementById('output');
+        const status = document.getElementById('status');
+        const debugDiv = document.getElementById('debug');
+        const languageSelect = document.getElementById('language');
+
+        let recognition;
+        let isRecognizing = false;
+
+        // Función de debug
+        function log(message) {
+            console.log(message);
+            debugDiv.innerHTML += message + '<br>';
+        }
+
+        // Detectar navegador
+        const userAgent = navigator.userAgent;
+        let browser = 'Desconocido';
+        if (userAgent.includes('Chrome')) browser = 'Chrome';
+        else if (userAgent.includes('Safari')) browser = 'Safari';
+        else if (userAgent.includes('Firefox')) browser = 'Firefox';
+        else if (userAgent.includes('Edge')) browser = 'Edge';
+        
+        log('Navegador detectado: ' + browser);
+        log('User Agent: ' + userAgent);
+
+        // Verificar si está en HTTPS o localhost
+        const isSecure = location.protocol === 'https:' || location.hostname === 'localhost';
+        log('Conexión segura: ' + isSecure);
+
+        // Verificar compatibilidad con reconocimiento de voz
+        const hasSpeechRecognition = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+        log('SpeechRecognition disponible: ' + hasSpeechRecognition);
+
+        if (hasSpeechRecognition) {
+            try {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                
+                log('✓ Objeto SpeechRecognition creado exitosamente');
+                
+                recognition.continuous = true;
+                recognition.interimResults = true;
+                recognition.lang = languageSelect.value;
+                recognition.maxAlternatives = 1;
+
+                log('Configuración aplicada');
+
+                // Habilitar botón de inicio
+                startBtn.disabled = false;
+                status.className = 'status info';
+                status.textContent = '✓ Listo para comenzar. Haz clic en "Iniciar Grabación"';
+
+                recognition.onstart = () => {
+                    log('=== Reconocimiento iniciado ===');
+                    isRecognizing = true;
+                    startBtn.style.display = 'none';
+                    stopBtn.style.display = 'flex';
+                    status.className = 'status listening';
+                    status.innerHTML = '<span class="pulse"></span>Escuchando... ¡Habla ahora!';
+                };
+
+                recognition.onresult = (event) => {
+                    log('Resultado recibido');
+                    let interimTranscript = '';
+                    let finalTranscript = '';
+
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const transcript = event.results[i][0].transcript;
+                        if (event.results[i].isFinal) {
+                            finalTranscript += transcript + ' ';
+                            log('Texto final: ' + transcript);
+                        } else {
+                            interimTranscript += transcript;
+                            log('Texto provisional: ' + transcript);
+                        }
+                    }
+
+                    if (finalTranscript) {
+                        output.textContent += finalTranscript;
+                    }
+                };
+
+                recognition.onerror = (event) => {
+                    log('ERROR: ' + event.error);
+                    status.className = 'status error';
+                    
+                    switch(event.error) {
+                        case 'no-speech':
+                            status.textContent = '❌ No se detectó voz. Intenta hablar más cerca del micrófono.';
+                            break;
+                        case 'audio-capture':
+                            status.textContent = '❌ No se detectó micrófono. Verifica que esté conectado.';
+                            break;
+                        case 'not-allowed':
+                            status.textContent = '❌ Permiso denegado. Permite el acceso al micrófono en la configuración.';
+                            break;
+                        case 'network':
+                            status.textContent = '❌ Error de red. Verifica tu conexión a internet.';
+                            break;
+                        case 'aborted':
+                            status.textContent = 'ℹ️ Reconocimiento detenido.';
+                            break;
+                        default:
+                            status.textContent = '❌ Error: ' + event.error;
+                    }
+                };
+
+                recognition.onend = () => {
+                    log('=== Reconocimiento finalizado ===');
+                    isRecognizing = false;
+                    startBtn.style.display = 'flex';
+                    stopBtn.style.display = 'none';
+                    
+                    if (status.className === 'status listening') {
+                        status.className = 'status info';
+                        status.textContent = 'Grabación detenida. Listo para comenzar de nuevo.';
+                    }
+                };
+
+            } catch (error) {
+                log('ERROR al crear SpeechRecognition: ' + error.message);
+                status.className = 'status error';
+                status.textContent = '❌ Error al inicializar: ' + error.message;
+            }
+
+        } else {
+            log('❌ SpeechRecognition NO está disponible');
+            status.className = 'status error';
+            status.textContent = '❌ Tu navegador no soporta reconocimiento de voz.';
+            
+            if (browser === 'Firefox') {
+                status.textContent += ' Firefox no es compatible. Usa Chrome, Edge o Safari.';
+            }
+            
+            startBtn.disabled = true;
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', () => {
+            log('Botón Iniciar presionado');
+            if (recognition) {
+                try {
+                    recognition.lang = languageSelect.value;
+                    log('Iniciando reconocimiento en idioma: ' + languageSelect.value);
+                    recognition.start();
+                } catch (error) {
+                    log('ERROR al iniciar: ' + error.message);
+                    status.className = 'status error';
+                    status.textContent = '❌ Error al iniciar: ' + error.message;
+                }
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            log('Botón Detener presionado');
+            if (recognition && isRecognizing) {
+                recognition.stop();
+            }
+        });
+
+        clearBtn.addEventListener('click', () => {
+            output.textContent = '';
+            log('Texto limpiado');
+        });
+
+        copyBtn.addEventListener('click', () => {
+            const text = output.textContent;
+            if (text) {
+                navigator.clipboard.writeText(text).then(() => {
+                    const originalText = copyBtn.innerHTML;
+                    copyBtn.innerHTML = '<span>✓</span> Copiado!';
+                    log('Texto copiado al portapapeles');
+                    setTimeout(() => {
+                        copyBtn.innerHTML = originalText;
+                    }, 2000);
+                }).catch(err => {
+                    log('Error al copiar: ' + err);
+                });
+            }
+        });
+
+        languageSelect.addEventListener('change', () => {
+            log('Idioma cambiado a: ' + languageSelect.value);
+            if (recognition && isRecognizing) {
+                recognition.stop();
+                setTimeout(() => {
+                    recognition.lang = languageSelect.value;
+                    recognition.start();
+                }, 100);
+            }
+        });
+
+        // Mostrar información inicial
+        log('=== Inicialización completada ===');
+    </script>
+</body>
+</html>
